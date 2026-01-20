@@ -1,0 +1,19 @@
+# 忽略系統檔案
+.DS_Store
+
+# 忽略敏感金鑰 (絕對不能上傳！)
+gcp-key.json
+*.key
+*.pem
+
+# 忽略 Python 虛擬環境與快取
+venv/
+__pycache__/
+*.pyc
+
+# 忽略錄影暫存檔
+edge/temp/
+edge/logs/
+
+# 忽略 Docker 資料庫檔案 (太大了)
+pgdata/
