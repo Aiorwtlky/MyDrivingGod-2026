@@ -14,6 +14,7 @@ from pathlib import Path
 
 # 添加 edge 目錄到路徑以導入 config（如果需要）
 sys.path.insert(0, str(Path(__file__).parent.parent))
+from core.signals import SystemSignals
 
 class HailoInference:
     """
@@ -21,16 +22,17 @@ class HailoInference:
     模擬 Edge 端的 AI 推論行為
     """
     
-    def __init__(self):
+    def __init__(self, signals: Optional[SystemSignals] = None):
         """初始化推論引擎"""
         self.is_running = False
         self.inference_thread: Optional[threading.Thread] = None
         self.event_callback: Optional[Callable] = None
-        
+        self.signals = signals
+
         # Mock 參數設定
         self.min_interval = 10  # 最小觸發間隔（秒）
         self.max_interval = 20  # 最大觸發間隔（秒）
-        
+
         # 違規類型選項
         self.event_types = [
             {
@@ -89,7 +91,10 @@ class HailoInference:
         self.inference_thread = threading.Thread(target=self._mock_inference_loop, daemon=True)
         self.inference_thread.start()
         
-        print("推論引擎（Mock）已啟動")
+        if self.signals:
+            self.signals.log_message.emit("✓ 推論引擎（Mock）已啟動")
+        else:
+            print("推論引擎（Mock）已啟動")
     
     def _mock_inference_loop(self):
         """內部方法：Mock 推論迴圈，隨機觸發違規事件"""
@@ -130,9 +135,17 @@ class HailoInference:
                 try:
                     self.event_callback(event_data)
                 except Exception as e:
-                    print(f"錯誤：事件回調函數執行失敗 - {e}")
+                    if self.signals:
+                        self.signals.log_message.emit(f"✗ 事件回調函數執行失敗：{e}")
+                    else:
+                        print(f"錯誤：事件回調函數執行失敗 - {e}")
             
-            print(f"[推論] 觸發事件：{event_template['description']} (confidence: {event_data['event']['confidence']})")
+            log_text = f"[推論] 觸發事件：{event_template['description']} (confidence: {event_data['event']['confidence']})"
+            if self.signals:
+                self.signals.log_message.emit(log_text)
+                self.signals.alert_trigger.emit(f"偵測事件：{event_template['description']}")
+            else:
+                print(log_text)
     
     def stop(self):
         """停止推論引擎"""
@@ -141,7 +154,10 @@ class HailoInference:
         if self.inference_thread:
             self.inference_thread.join(timeout=2.0)
         
-        print("推論引擎已停止")
+        if self.signals:
+            self.signals.log_message.emit("推論引擎已停止")
+        else:
+            print("推論引擎已停止")
     
     def run_mock(self, driver_id: int = 101, vehicle_id: str = "BUS-001"):
         """

@@ -16,6 +16,7 @@ import sys
 # 添加 edge 目錄到路徑以導入 config
 sys.path.insert(0, str(Path(__file__).parent.parent))
 import config
+from core.signals import SystemSignals
 
 class CameraRingBuffer:
     """
@@ -23,7 +24,7 @@ class CameraRingBuffer:
     維護最近 N 秒的畫面幀，使用 Queue 實作
     """
     
-    def __init__(self, duration_seconds: int = config.RING_BUFFER_DURATION, fps: int = config.CAMERA_FPS):
+    def __init__(self, duration_seconds: int = config.RING_BUFFER_DURATION, fps: int = config.CAMERA_FPS, signals: Optional[SystemSignals] = None):
         """
         初始化環形緩衝區
         
@@ -43,10 +44,16 @@ class CameraRingBuffer:
         self.cap: Optional[cv2.VideoCapture] = None
         self.is_recording = False
         self.capture_thread: Optional[threading.Thread] = None
-        
+
         # 當前的 frame（供即時顯示使用）
         self.current_frame = None
         self.frame_lock = threading.Lock()
+
+        # 信號（僅引用，不在此建立）
+        self.signals = signals
+        self._last_emit_ts = 0.0
+        # 影像更新的最小發射間隔（避免 30 FPS 過度塞車）
+        self.frame_emit_interval = max(1.0 / max(self.fps, 1), 0.03)
     
     def start(self, camera_index: int = config.CAMERA_INDEX) -> bool:
         """
@@ -91,6 +98,14 @@ class CameraRingBuffer:
             # 更新當前畫面（供即時顯示）
             with self.frame_lock:
                 self.current_frame = frame.copy()
+
+            # 將畫面透過信號送往主執行緒（若有）
+            if self.signals:
+                now = time.time()
+                if now - self._last_emit_ts >= self.frame_emit_interval:
+                    self._last_emit_ts = now
+                    # 以 copy 確保背景執行緒與主執行緒間的資料安全
+                    self.signals.frame_update.emit(frame.copy())
             
             # 存入緩衝區
             timestamp = time.time()
